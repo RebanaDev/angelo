@@ -69,14 +69,15 @@ def uses_key(mode):
     return spec["method"] != TEAM and (spec["method"] == "API_KEY" or bool(spec.get("key_auth")))
 
 
-def normalize_destination(url, *, personal=False, strip_v1=False):
+def normalize_destination(url, *, personal=False, strip_v1=False, remote=False):
     """Canonical ``scheme://host[:port][/path]``, or None if unusable.
 
     Lowercases scheme and host, compresses IP literals, strips default ports (80 for http, 443 for
     https), removes trailing slashes, optionally strips a trailing ``/v1`` (for personal model server
     roots), and rejects userinfo, queries, fragments, control characters, or invalid host/path syntax.
+    ``remote``: a personal model server on the internet (``custom_endpoints.base_url``'s rules).
     """
-    raw = custom_endpoints.base_url(url, personal=personal)
+    raw = custom_endpoints.base_url(url, personal=personal, remote=remote)
     if raw is None:
         return None
     parts = urlsplit(raw)
@@ -173,14 +174,23 @@ def form_route(group, provider, method, *, workspace_id=None, region=None):
     return provider_route(mode, workspace_id=workspace_id, region=region) if mode else None
 
 
-def personal_discovery_route(address):
-    """Normalized destination + auth route for a personal model server draft / model search, or None."""
-    root = normalize_destination(address, personal=True, strip_v1=True)
+def personal_discovery_route(address, *, remote=None):
+    """Normalized destination + auth route for a personal model server draft / model search, or None.
+
+    ``remote`` unset: the person's own network first (``remote`` False in the route), then a remote
+    OpenAI-compatible server's ``https://`` address (``remote`` True) — the address the person typed
+    decides, and the route says which it was taken for, so a key entered for one cannot be used for
+    the other. ``remote`` True/False: that kind alone."""
+    root = normalize_destination(address, personal=True, strip_v1=True, remote=bool(remote))
+    if root is None and remote is None:
+        remote = True
+        root = normalize_destination(address, personal=True, strip_v1=True, remote=True)
     if root is None:
         return None
     return {
         "kind": "personal_server",
         "destination": root,
+        "remote": bool(remote),
         "auth_method": {"method": "member_key", "header": "authorization", "scheme": "bearer"},
     }
 
@@ -193,7 +203,8 @@ def endpoint_route(endpoint):
         "origin": _origin_of(endpoint.base_url),
         "credential": endpoint.credential,
         "formats": {
-            name: [normalize_destination(endpoint.url(name), personal=endpoint.personal) or endpoint.url(name),
+            name: [normalize_destination(endpoint.url(name), personal=endpoint.personal,
+                                         remote=getattr(endpoint, "remote", False)) or endpoint.url(name),
                    form.header.lower(), form.scheme.lower()]
             for name, form in endpoint.formats
         },

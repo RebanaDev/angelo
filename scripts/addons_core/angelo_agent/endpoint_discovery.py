@@ -40,9 +40,9 @@ BAD_REPLY = n_("The server's model list isn't one Angelo can read ({message}).")
 FAILED = n_("Couldn't search for models: {message}")
 
 
-def _opener():
+def _opener(remote=False):
     from .endpoint_check import _opener as opener
-    return opener(personal=True)
+    return opener(personal=True, remote=remote)
 
 
 def _clean(text, key):
@@ -73,8 +73,11 @@ def take_thread_images():
     return found
 
 
-def models(root, key="", opener=None):
-    """``("done", [names])`` or ``("failed", Text)`` for the server at ``root`` (its root URL, without ``/v1``)."""
+def models(root, key="", opener=None, remote=False):
+    """``("done", [names])`` or ``("failed", Text)`` for the server at ``root`` (its root URL, without ``/v1``).
+
+    ``remote``: a remote OpenAI-compatible server — its name is resolved and dialed checked, without the
+    own-network fence a server on the person's network has (``endpoint_pin``, through ``_opener``)."""
     from . import credential_binding, endpoint_capabilities
     from .custom_endpoints import model_name
     _thread.images = {}
@@ -83,7 +86,7 @@ def models(root, key="", opener=None):
             key = credential_binding.clean_key(key, route=credential_binding.personal_discovery_route(root))
         except ValueError as error:
             return "failed", Text(FAILED, message=str(error)[:200])
-    opener = opener or _opener()
+    opener = opener or _opener(remote)
     headers = {"Accept": "application/json", "User-Agent": "Angelo-EndpointCheck/1"}
     if key:
         headers["Authorization"] = "Bearer " + key

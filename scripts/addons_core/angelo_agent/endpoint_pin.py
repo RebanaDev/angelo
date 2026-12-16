@@ -63,15 +63,17 @@ def _resolve(host, port):
     return socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
 
 
-def addresses(host, port, resolve=None):
-    """The addresses ``host`` has now, every one on the person's own network, in the order the lookup gave them.
+def addresses(host, port, resolve=None, own_only=True):
+    """The addresses ``host`` has now, in the order the lookup gave them.
 
-    Raises ``Refused`` when the name gives no address, or any address outside the person's own network: a name half
-    of whose addresses are public is not one of their computers.
+    Raises ``Refused`` when the name gives no address, or — with ``own_only``, a personal server on the person's
+    own network — any address outside it: a name half of whose addresses are public is not one of their computers.
+    A remote personal server (``own_only`` False) has its name looked up the same way, without the own-network
+    fence its remote address is expected to be outside.
     """
     from .custom_endpoints import own_network
     if _literal(host) is not None:
-        if not own_network(str(_literal(host))):
+        if own_only and not own_network(str(_literal(host))):
             raise Refused(Text(NOT_OWN, host=host, address=host))
         return [str(_literal(host))]
     try:
@@ -85,9 +87,10 @@ def addresses(host, port, resolve=None):
             output.append(address)
     if not output:
         raise Refused(Text(NOT_FOUND, host=host))
-    for address in output:
-        if not own_network(address):
-            raise Refused(Text(NOT_OWN, host=host, address=address))
+    if own_only:
+        for address in output:
+            if not own_network(address):
+                raise Refused(Text(NOT_OWN, host=host, address=address))
     return output
 
 
@@ -133,18 +136,18 @@ def in_launch():
     return getattr(_launch, "pins", None) is not None
 
 
-def launch(base_url, resolve=None, answers=None):
+def launch(base_url, resolve=None, answers=None, own_only=True):
     """``_launch_once``, looked up once per ``one_launch`` scope (every call in it gets the first call's answer)."""
     pins = getattr(_launch, "pins", None)
     if pins is None:
-        return _launch_once(base_url, resolve, answers)
+        return _launch_once(base_url, resolve, answers, own_only)
     if base_url not in pins:
-        pins[base_url] = _launch_once(base_url, resolve, answers)   # A refusal raises and pins nothing.
+        pins[base_url] = _launch_once(base_url, resolve, answers, own_only)   # A refusal raises and pins nothing.
     url, hosts = pins[base_url]
     return url, list(hosts)
 
 
-def _launch_once(base_url, resolve=None, answers=None):
+def _launch_once(base_url, resolve=None, answers=None, own_only=True):
     """``(base_url, hosts)`` for a chat's runtime: the URL it is given and the hosts its network fence admits.
 
     The name is looked up and checked now (``addresses``). A plain ``http://`` network name becomes the first of its
@@ -155,7 +158,7 @@ def _launch_once(base_url, resolve=None, answers=None):
     """
     parts = urlsplit(base_url)
     host, port = parts.hostname, _port(parts)
-    found = addresses(host, port, resolve)
+    found = addresses(host, port, resolve, own_only)
     if _literal(host) is not None or _loopback_name(host) or parts.scheme == "https":
         return base_url, [host]
     chosen = next((address for address in found if (answers or _answers)(address, port)), found[0])
@@ -164,11 +167,11 @@ def _launch_once(base_url, resolve=None, answers=None):
     return urlunsplit((parts.scheme, netloc, parts.path, parts.query, parts.fragment)), [chosen]
 
 
-def _dial(resolve):
+def _dial(resolve, own_only=True):
     def connect(address, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, source_address=None, **kwargs):
         host, port = address
         errors = []
-        for checked in addresses(host, port, resolve):
+        for checked in addresses(host, port, resolve, own_only):
             try:
                 return socket.create_connection((checked, port), timeout, source_address, **kwargs)
             except OSError as error:
@@ -179,18 +182,20 @@ def _dial(resolve):
 
 class _PinnedHTTP(http.client.HTTPConnection):
     resolve = None
+    own_only = True
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self._create_connection = _dial(self.resolve)
+        self._create_connection = _dial(self.resolve, self.own_only)
 
 
 class _PinnedHTTPS(http.client.HTTPSConnection):
     resolve = None
+    own_only = True
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self._create_connection = _dial(self.resolve)   # The handshake still names the host (server_hostname).
+        self._create_connection = _dial(self.resolve, self.own_only)   # The handshake still names the host (server_hostname).
 
 
 class _HTTPHandler(urllib.request.HTTPHandler):
@@ -211,8 +216,10 @@ class _HTTPSHandler(urllib.request.HTTPSHandler):
         return self.do_open(self._connection, req, context=self._context)
 
 
-def handlers(context, resolve=None):
+def handlers(context, resolve=None, own_only=True):
     """urllib handlers whose connections dial only addresses ``addresses`` checked, looked up per connection."""
-    plain = type("PinnedHTTP", (_PinnedHTTP,), {"resolve": staticmethod(resolve) if resolve else None})
-    secure = type("PinnedHTTPS", (_PinnedHTTPS,), {"resolve": staticmethod(resolve) if resolve else None})
+    plain = type("PinnedHTTP", (_PinnedHTTP,), {"resolve": staticmethod(resolve) if resolve else None,
+                                                 "own_only": own_only})
+    secure = type("PinnedHTTPS", (_PinnedHTTPS,), {"resolve": staticmethod(resolve) if resolve else None,
+                                                    "own_only": own_only})
     return [_HTTPHandler(plain), _HTTPSHandler(secure, context)]

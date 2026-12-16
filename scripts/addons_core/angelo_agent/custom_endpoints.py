@@ -46,7 +46,12 @@ A **personal** endpoint (source ``personal``: doc/angelo/ai_providers.rst,
 "Personal model servers") has the same shape, written by ``personal_endpoints``
 for a server the person added themself: its host is on their own network
 (``own_network``), where plain ``http://`` is allowed, and its credential is
-``member_key`` (their own key) or ``none``.
+``member_key`` (their own key) or ``none``. A personal endpoint may instead be
+marked ``remote`` (an OpenAI-compatible server on the internet the person
+points Angelo at themself): then its format is ``openai-responses`` alone, its
+host may be any name (``hostname``), and ``https://`` is required except on a
+loopback host. ``remote`` is the person's own explicit choice for that entry,
+parsed here with the entry, never inferred from its host at run time.
 
 Standard library only; no bpy.
 """
@@ -139,6 +144,7 @@ class Endpoint:
     command: tuple = ()  # A ``command`` credential's absolute path and arguments.
     refresh_seconds: int = 0  # How long a ``command`` credential's key lasts.
     personal: bool = False    # Added by the person in AI Providers (source "personal"), not by an organization.
+    remote: bool = False      # A personal endpoint on the internet (``remote`` in its entry): any host over https, Responses only.
 
     @property
     def origin(self):
@@ -225,9 +231,11 @@ def own_network(host):
     return any(address in network for network in OWN_NETWORKS if network.version == address.version)
 
 
-def base_url(value, personal=False):
+def base_url(value, personal=False, remote=False):
     """``value`` as a usable base URL (no trailing slash), or None. ``personal``: a personal endpoint's, whose host
-    must be on the person's own network (``own_network``) and which may then use plain ``http://``."""
+    must be on the person's own network (``own_network``) and which may then use plain ``http://``. ``remote`` (a
+    personal endpoint the person marked remote): any ``hostname`` host instead, and ``https://`` required except on
+    a loopback host, so a key never travels in clear to the internet."""
     text = _text(value, 2048)
     if not text:
         return None
@@ -241,9 +249,9 @@ def base_url(value, personal=False):
     if (not host or not hostname(host) or parts.username is not None or parts.password is not None or "?" in text
             or "#" in text or port == 0 or "@" in parts.netloc):
         return None
-    if personal and not own_network(host):
+    if personal and not remote and not own_network(host):
         return None
-    if parts.scheme != "https" and not (parts.scheme == "http" and (_loopback(host) or personal)):
+    if parts.scheme != "https" and not (parts.scheme == "http" and (_loopback(host) or (personal and not remote))):
         return None
     path = parts.path.rstrip("/")
     if not _PATH.fullmatch(path) or "/../" in path + "/" or "/./" in path + "/":
@@ -336,9 +344,12 @@ def endpoint(value, source="console"):
     if not isinstance(value, dict) or source not in SOURCES:
         return None
     personal = source == "personal"
+    remote = value.get("remote", False)
+    if not isinstance(remote, bool) or (remote and not personal):
+        return None   # Only a person's own entry may mark itself remote, in so many words.
     identity = value.get("id")
     name = _text(value.get("name"), 64)
-    url = base_url(value.get("baseUrl"), personal=personal)
+    url = base_url(value.get("baseUrl"), personal=personal, remote=remote)
     raw_formats = value.get("formats")
     credential = value.get("credential", "member_key")
     if (not isinstance(identity, str) or not _ID.fullmatch(identity) or not name or not url
@@ -360,6 +371,8 @@ def endpoint(value, source="console"):
             formats.append((key, parsed))
     if not formats:
         return None
+    if remote and [key for key, _form in formats] != ["openai-responses"]:
+        return None   # A remote personal server is an OpenAI-compatible (Responses) server alone.
     extra = _headers(value.get("extraHeaders"), {f.header for _, f in formats})
     raw_models = value.get("models")
     if extra is None or not isinstance(raw_models, list) or len(raw_models) > MAX_MODELS:
@@ -383,7 +396,7 @@ def endpoint(value, source="console"):
         return None
     server = value.get("server") if isinstance(value.get("server"), str) and _HEADER.fullmatch(value["server"]) else "other"
     return Endpoint(identity.replace("-", "").lower(), name, url, server, tuple(formats), extra, credential,
-                    tuple(models), command, refresh, personal)
+                    tuple(models), command, refresh, personal, remote)
 
 
 def endpoints(value, source="console"):

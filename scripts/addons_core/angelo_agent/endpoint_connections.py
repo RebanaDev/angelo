@@ -335,7 +335,8 @@ def build_spec(endpoint, format_id):
     # A person's own server with one format is named as they named it; otherwise each format's connection says which.
     name = endpoint.name if endpoint.personal and len(endpoint.formats) == 1 else "%s · %s" % (endpoint.name, label)
     spec = {"group": CODING, "provider": PROVIDER, "method": METHOD, "runtime": runtime, "personal": personal,
-            "personal_endpoint": endpoint.personal, "name": name[:64], "endpoint": endpoint.id, "format": format_id,
+            "personal_endpoint": endpoint.personal, "remote": getattr(endpoint, "remote", False),
+            "name": name[:64], "endpoint": endpoint.id, "format": format_id,
             "server": endpoint.server, "base_url": endpoint.url(format_id), "host": endpoint.host,
             "credential": endpoint.credential, "env_key": ENV_KEY, "auth_header": form.header,
             "auth_scheme": form.scheme, "extra_headers": dict(endpoint.extra_headers),
@@ -358,7 +359,8 @@ def removed_spec(mode):
     format_id, endpoint_id = parse_mode(mode)
     wire, personal, label = FORMATS[format_id]
     spec = {"group": CODING, "provider": PROVIDER, "method": METHOD, "runtime": RUNTIMES[format_id],
-            "personal": personal, "personal_endpoint": is_personal(mode), "name": label, "endpoint": endpoint_id,
+            "personal": personal, "personal_endpoint": is_personal(mode), "remote": False,
+            "name": label, "endpoint": endpoint_id,
             "format": format_id, "env_key": ENV_KEY,
             "credential": "none", "web_search": False, "openai_service": False, "models": [], "removed": True}
     if RUNTIMES[format_id] == "codex":

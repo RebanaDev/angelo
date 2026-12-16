@@ -2745,6 +2745,9 @@ no seat and, when the server checks none, no key. It is a custom endpoint the
 person describes themself (phase 3 of the custom-endpoints design), so it runs
 on the same machinery: the Codex or Claude Code runtime, the network lock to the
 server's host alone, the "not rated by Angelo" model label and Test connection.
+An ``https://`` address outside the person's own network is instead a remote
+OpenAI-compatible server (``remote`` in its entry): Responses only, the same
+machinery without the own-network fence (`Remote OpenAI-compatible servers`_).
 
 Adding a model server
 ---------------------
@@ -2801,16 +2804,18 @@ could otherwise send the chat's requests to a server of its choosing.
 Rules for personal servers
 --------------------------
 
-* **Own network only.** The host is this computer or the person's own network
-  (``custom_endpoints.own_network``): loopback, the private ranges (RFC 1918,
-  IPv6 unique local), link-local, the shared range ``100.64.0.0/10`` that overlay
-  networks such as Tailscale use, and the names ``localhost``, ``*.localhost``,
-  ``*.local`` (mDNS) and ``*.home.arpa``. Plain ``http://`` is allowed there. A
-  server on the internet, or a name an organization's DNS gives a server
-  (``llm.corp``), is refused: an organization offers its servers as its own
-  endpoints, where its seats apply (maintainer, 2026-11-12). This keeps that rule
-  from being sidestepped by calling an organization's server personal; it does
-  not prove where a private address leads.
+* **Own network, or marked remote.** An unmarked personal server's host is this
+  computer or the person's own network (``custom_endpoints.own_network``):
+  loopback, the private ranges (RFC 1918, IPv6 unique local), link-local, the
+  shared range ``100.64.0.0/10`` that overlay networks such as Tailscale use, and
+  the names ``localhost``, ``*.localhost``, ``*.local`` (mDNS) and
+  ``*.home.arpa``. Plain ``http://`` is allowed there. A server on the internet,
+  or a name an organization's DNS gives a server (``llm.corp``), is refused
+  unmarked: an organization offers its servers as its own endpoints, where its
+  seats apply (maintainer, 2026-11-12). This keeps that rule from being
+  sidestepped by calling an organization's server personal; it does not prove
+  where a private address leads. The one exception is a server the person
+  explicitly marks remote (`Remote OpenAI-compatible servers`_).
 * **Names are looked up on every connection** (``endpoint_pin``, maintainer
   2026-11-26). A name passes only while every address it resolves to is on the
   person's own network, so DNS can neither turn an allowed name into an internet
@@ -2832,8 +2837,10 @@ Rules for personal servers
 * **What this rule does not do.** It judges addresses, not who runs the server:
   an organization's internal server or proxy at a private address (``10.x``,
   say) passes as a personal server. A server the person rents on the internet,
-  such as a cloud GPU reached over ``https://``, is refused, however it is
-  named; it can be added by an organization as its endpoint.
+  such as a cloud GPU reached over ``https://``, is refused unmarked, however it
+  is named; marked remote by the person themself it is admitted over ``https://``
+  (`Remote OpenAI-compatible servers`_), and it can also be added by an
+  organization as its endpoint.
 * **The person's own key or none** (credential ``member_key`` or ``none``); never
   a command.
 * **No team, no seat.** A personal endpoint's mode is
@@ -2850,6 +2857,31 @@ Rules for personal servers
 * **Every agent request goes to that server.** The chat's runtime reaches only the
   server's host (``team_network``); web search and WebFetch are off, as on every
   custom endpoint.
+
+Remote OpenAI-compatible servers
+--------------------------------
+
+Typing an ``https://`` address outside the person's own network in Add a model
+server adds a remote OpenAI-compatible server instead of refusing it: the entry
+is stored marked ``remote`` (``personal_endpoints.describe``;
+``credential_binding.personal_discovery_route`` prefers the own-network reading
+and says in the route which it took, so a key entered for one kind cannot be
+used for the other). A remote server is admitted only as
+``openai-responses`` (``custom_endpoints.endpoint`` with source ``personal``
+and ``remote`` true): any ``hostname`` host, or a public address, over
+``https://`` — plain ``http://`` only on a loopback host — with the person's own
+key or none, never a command, and no other format. Its mode, policy, key store,
+usage-report exclusion and network lock are a personal endpoint's, unchanged;
+its spec carries ``remote`` (``endpoint_connections.build_spec``). Its name is looked
+up on every connection like a local one's (``endpoint_pin.addresses`` with
+``own_only`` false: found or refused, never fenced to the person's own network,
+to which a remote address by definition does not belong), and Find models and
+Test connection dial the checked addresses (``endpoint_discovery``,
+``endpoint_check``). OpenAI's Chat Completions format is not this: the pinned
+agent runtime speaks Responses (and, in Angelo's fork, Gemini), so a server
+must serve ``/v1/responses`` — as OpenAI-compatible servers aimed at coding
+agents do. A server that serves only ``/v1/chat/completions`` fails Test
+connection at the Responses request.
 
 Where personal servers are kept
 -------------------------------

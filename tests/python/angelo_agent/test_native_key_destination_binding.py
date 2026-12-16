@@ -341,8 +341,8 @@ class FixturePersonalServerPresetAndAddressChangeTests(unittest.TestCase):
         p_ui = patch.object(personal_endpoint_ui, "_ui", lambda: self.fake_ui)
         p_vault = patch.object(personal_endpoint_ui, "_vault", lambda: self.vault)
         p_allow = patch.object(personal_endpoint_ui, "_policy_allows", lambda: True)
-        p_disc_opener = patch.object(endpoint_discovery, "_opener", lambda: self.opener)
-        p_chk_opener = patch.object(endpoint_check, "_opener", lambda personal=False: self.opener)
+        p_disc_opener = patch.object(endpoint_discovery, "_opener", lambda remote=False: self.opener)
+        p_chk_opener = patch.object(endpoint_check, "_opener", lambda personal=False, remote=False: self.opener)
         for p in (p_ui, p_vault, p_allow, p_disc_opener, p_chk_opener):
             p.start()
             self.addCleanup(p.stop)
@@ -504,7 +504,7 @@ class FixtureUpgradeWithMisboundLegacyRecordTests(unittest.TestCase):
             with patch.object(personal_endpoint_ui, "_ui", lambda: fake_ui), \
                     patch.object(personal_endpoint_ui, "_vault", lambda: vault), \
                     patch.object(personal_endpoint_ui, "_policy_allows", lambda: True), \
-                    patch.object(endpoint_check, "_opener", lambda personal=False: opener):
+                    patch.object(endpoint_check, "_opener", lambda personal=False, remote=False: opener):
                 personal_endpoint_ui.refresh(fake_ui, force=True)
                 ep = endpoint_connections.find_personal(ep_id)
                 slot = endpoint_connections.personal_key_identity(ep_id)
@@ -531,7 +531,7 @@ class FixtureUpgradeWithMisboundLegacyRecordTests(unittest.TestCase):
         )
         with patch.object(endpoint_ui, "_ui", lambda: fake_ui), \
                 patch.object(endpoint_ui, "_vault", lambda: vault), \
-                patch.object(endpoint_check, "_opener", lambda personal=False: opener):
+                patch.object(endpoint_check, "_opener", lambda personal=False, remote=False: opener):
             endpoint_ui.refresh(fake_ui, _org_view(ep), CONSOLE, managed_policy.Policy(), now=100.0)
             slot = endpoint_ui.key_slot(HEX)
             legacy_blobs = [
@@ -566,7 +566,7 @@ class FixtureUpgradeWithMisboundLegacyRecordTests(unittest.TestCase):
             with patch.object(personal_endpoint_ui, "_ui", lambda: fake_ui), \
                     patch.object(personal_endpoint_ui, "_vault", lambda: vault), \
                     patch.object(personal_endpoint_ui, "_policy_allows", lambda: True), \
-                    patch.object(endpoint_check, "_opener", lambda personal=False: opener):
+                    patch.object(endpoint_check, "_opener", lambda personal=False, remote=False: opener):
                 personal_endpoint_ui.refresh(fake_ui, force=True)
                 ep = endpoint_connections.find_personal(ep_id)
                 slot = endpoint_connections.personal_key_identity(ep_id)
@@ -595,7 +595,7 @@ class FixtureUpgradeWithMisboundLegacyRecordTests(unittest.TestCase):
         )
         with patch.object(endpoint_ui, "_ui", lambda: fake_ui), \
                 patch.object(endpoint_ui, "_vault", lambda: FakeVault()), \
-                patch.object(endpoint_check, "_opener", lambda personal=False: opener):
+                patch.object(endpoint_check, "_opener", lambda personal=False, remote=False: opener):
             endpoint_ui.refresh(fake_ui, _org_view(ep), CONSOLE, managed_policy.Policy(), now=100.0)
             self.assertTrue(endpoint_ui.key_loaded(fake_ui, endpoint_ui.key_slot(HEX), "load", "loaded",
                                                    json.dumps({"route": old, "key": "kept-22-org-key"})))
@@ -613,7 +613,7 @@ class MountPathTests(unittest.TestCase):
         calls = []
         token = "mount-path-0007"
         self.addCleanup(personal_endpoint_ui.forget_discovery, token)
-        with patch.object(endpoint_discovery, "models", lambda root, key: calls.append((root, key)) or ("done", ["m"])):
+        with patch.object(endpoint_discovery, "models", lambda root, key, remote=False: calls.append((root, key)) or ("done", ["m"])):
             personal_endpoint_ui.start_discovery(token, address, "mount-key-0007", bound_route=bound)
             host_waits.until(lambda: calls, what="personal endpoint discovery")
         self.assertNotEqual(personal_endpoint_ui.discovery(token)[0], "failed", personal_endpoint_ui.discovery(token))
@@ -777,7 +777,7 @@ class EveryFormAndRestorePathTableTests(unittest.TestCase):
         sheet = sheet_mod.PersonalEndpointSheet()
         host = FakeHost()
         opener = RecordingOpener()
-        with patch.object(endpoint_discovery, "_opener", lambda: opener):
+        with patch.object(endpoint_discovery, "_opener", lambda remote=False: opener):
             sheet.act("preset", "http://localhost:11434", host)
             field.paste(sheet.key, "sk-ant-wrong-issuer")
             sheet.act("find", None, host)
@@ -800,7 +800,7 @@ class EveryFormAndRestorePathTableTests(unittest.TestCase):
             with patch.object(personal_endpoint_ui, "_ui", lambda: fake_ui), \
                     patch.object(personal_endpoint_ui, "_vault", lambda: vault), \
                     patch.object(personal_endpoint_ui, "_policy_allows", lambda: True), \
-                    patch.object(endpoint_check, "_opener", lambda personal=False: opener):
+                    patch.object(endpoint_check, "_opener", lambda personal=False, remote=False: opener):
                 personal_endpoint_ui.refresh(fake_ui, force=True)
                 sheet_mod = importlib.import_module("angelo_agent.personal_endpoint_sheet")
                 sheet = sheet_mod.PersonalEndpointSheet(ep_id)
@@ -831,7 +831,7 @@ class EveryFormAndRestorePathTableTests(unittest.TestCase):
         )
         with patch.object(endpoint_ui, "_ui", lambda: fake_ui), \
                 patch.object(endpoint_ui, "_vault", lambda: vault), \
-                patch.object(endpoint_check, "_opener", lambda personal=False: opener):
+                patch.object(endpoint_check, "_opener", lambda personal=False, remote=False: opener):
             endpoint_ui.refresh(fake_ui, _org_view(ep1), CONSOLE, managed_policy.Policy(), now=100.0)
             sheet_mod = importlib.import_module("angelo_agent.endpoint_sheet")
             sheet = sheet_mod.EndpointSheet(HEX)

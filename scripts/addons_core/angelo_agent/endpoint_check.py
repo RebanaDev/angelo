@@ -150,13 +150,15 @@ class _Failure(Exception):
         self.finding = finding
 
 
-def _opener(personal=False):
+def _opener(personal=False, remote=False):
     """No proxy and no redirects. ``personal``: a personal server's connections dial only the addresses its name has
-    on the person's own network at that moment (``endpoint_pin``)."""
+    on the person's own network at that moment (``endpoint_pin``); ``remote`` (a personal server on the internet):
+    the same checked dialing, without the own-network fence."""
     from .team_http import tls_context
     if personal:
         from .endpoint_pin import handlers
-        return urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect(), *handlers(tls_context()))
+        return urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect(),
+                                           *handlers(tls_context(), own_only=not remote))
     return urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect(),
                                        urllib.request.HTTPSHandler(context=tls_context()))
 
@@ -435,7 +437,7 @@ def run(endpoint, key, opener=None, shapes=None, context_tokens=None, progress=_
         if endpoint.credential == "none":
             raise ValueError("Key rejected: this model server does not accept a key")
         key = credential_binding.clean_key(key, route=endpoint_routes.route(endpoint), endpoint=endpoint)
-    opener = opener or _opener(endpoint.personal)
+    opener = opener or _opener(endpoint.personal, remote=getattr(endpoint, "remote", False))
     findings, detected = [], {}
     for format_id, _form in endpoint.formats:
         if endpoint.models_in(format_id):

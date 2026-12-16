@@ -216,7 +216,11 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(set(stored[0]), {"id", "name", "baseUrl", "server", "formats", "credential", "models"})
 
     def test_unusable_descriptions(self):
-        self.assertIsNone(personal_endpoints.describe("", "https://api.example.com", "openai-responses", ["m"], False))
+        # A clear-http public address is neither an own-network server nor a remote one (remote needs https);
+        # a remote server is OpenAI-compatible (Responses) only. A remote https Responses server is described
+        # in test_native_personal_remote_endpoints.py.
+        self.assertIsNone(personal_endpoints.describe("", "http://api.example.com", "openai-responses", ["m"], False))
+        self.assertIsNone(personal_endpoints.describe("", "https://api.example.com", "anthropic-messages", ["m"], False))
         self.assertIsNone(personal_endpoints.describe("", "http://localhost:1", "gemini", ["m"], False))
         self.assertIsNone(personal_endpoints.describe("", "http://localhost:1", "openai-responses", [], False))
         self.assertIsNone(personal_endpoints.describe("", "http://localhost:1", "openai-responses", ["a b"], False))
