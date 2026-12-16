@@ -153,7 +153,8 @@ def apply_endpoint_environment(env, mode, key):
 
 def _pinned(mode, spec, in_launch=False):
     """A personal endpoint's spec as its runtime gets it: its name looked up now, every address on the person's own
-    network, and a plain ``http://`` name replaced by the address checked (``endpoint_pin.launch``).
+    network (a remote personal server's: looked up, without that fence), and a plain ``http://`` name replaced by
+    the address checked (``endpoint_pin.launch``).
 
     Once per launch (``endpoint_pin.one_launch``): a setting built apart from the launch's environment
     (``in_launch``, the Codex provider entry) is refused outside one, since its own lookup could pick another
@@ -168,7 +169,7 @@ def _pinned(mode, spec, in_launch=False):
         raise RuntimeError("A personal server's launch settings come from one lookup: build them in "
                            "endpoint_pin.one_launch() (codex_command)")
     try:
-        url, hosts = launch(spec["base_url"])
+        url, hosts = launch(spec["base_url"], own_only=not spec.get("remote", False))
     except Refused as error:
         raise RpcError(error.text) from None
     return dict(spec, base_url=url, host=",".join(hosts))

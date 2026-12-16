@@ -6,6 +6,9 @@ Contract: doc/angelo/ai_providers.rst, "Personal model servers". A person points
 Angelo's agent at a server on their own computer or network (Ollama, LM Studio,
 vLLM, llama.cpp's server or any server speaking OpenAI's Responses API or
 Anthropic's Messages API), with no team and, when the server checks none, no key.
+An ``https://`` address outside their own network is a remote OpenAI-compatible
+server instead (``remote`` in the entry, Responses only, ``custom_endpoints``):
+the person pointed Angelo at it themself, with their own key or none.
 
 * **Where**: ``personal_endpoints.json`` beside ``connections.json`` in the
   person's own connection folder (``ui.connection_directory``). Not in
@@ -77,17 +80,29 @@ def load(directory):
     return endpoints, left_out, state
 
 
-def root_url(address):
+def root_url(address, remote=None):
     """The server's normalized root from what the person typed (``http://localhost:11434`` or ``…/v1``), or None when
-    it is not an address a personal endpoint may have (``credential_binding.normalize_destination``)."""
-    return credential_binding.normalize_destination(address, personal=True, strip_v1=True)
+    it is not an address a personal endpoint may have (``credential_binding.normalize_destination``).
+
+    ``remote`` unset: the person's own network first, then a remote OpenAI-compatible ``https://`` address
+    (``credential_binding.personal_discovery_route`` decides, and its route says which)."""
+    if remote is None:
+        route = credential_binding.personal_discovery_route(address)
+        return route["destination"] if route else None
+    return credential_binding.normalize_destination(address, personal=True, strip_v1=True, remote=remote)
 
 
-def describe(name, address, format_id, models, with_key, model_images=None):
+def describe(name, address, format_id, models, with_key, model_images=None, remote=None):
     """The stored entry of a new personal endpoint, or None when any part is unusable. ``models``: the server's model
     names the person chose, in that format; ``with_key``: whether the person gave a key (credential ``member_key``),
-    else the server checks none; ``model_images``: optional ``{model_id: bool}`` advertised by the server."""
-    root = root_url(address)
+    else the server checks none; ``model_images``: optional ``{model_id: bool}`` advertised by the server.
+
+    A remote address (``remote`` unset: an ``https://`` address outside the person's own network) is stored
+    marked ``remote`` — an OpenAI-compatible server only (``openai-responses``), as ``custom_endpoints`` parses it."""
+    if remote is None:
+        route = credential_binding.personal_discovery_route(address)
+        remote = bool(route and route.get("remote"))
+    root = root_url(address, remote=remote)
     if root is None or format_id not in FORMAT_PATHS or not models:
         return None
     images_map = model_images if isinstance(model_images, dict) else {}
@@ -102,6 +117,8 @@ def describe(name, address, format_id, models, with_key, model_images=None):
              "formats": {format_id: {"path": FORMAT_PATHS[format_id]}},
              "credential": "member_key" if with_key else "none",
              "models": described_models}
+    if remote:
+        entry["remote"] = True   # An OpenAI-compatible server on the internet (``custom_endpoints.endpoint``).
     return entry if custom_endpoints.endpoint(entry, source="personal") is not None else None
 
 

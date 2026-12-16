@@ -6,11 +6,13 @@ Contract: doc/angelo/ai_providers.rst, "Personal model servers". A ``card_kit``
 card like the connection sheet (``providers_sheet``), in two modes:
 
 * **Add** (no endpoint): the server's address (one-click addresses for the usual
-  local servers), an optional key, Find models (``personal_endpoint_ui.start_discovery``,
-  off the main thread), the models to offer (every listed one can be chosen; none is
-  picked by its name), which agent runtime speaks to it (Codex over OpenAI's
-  Responses API, or Claude Code over Anthropic's Messages API), an optional name,
-  and Add server. The new server is tested at once and the sheet turns to it.
+  local servers; an ``https://`` address outside the person's own network is a
+  remote OpenAI-compatible server, Responses only), an optional key, Find models
+  (``personal_endpoint_ui.start_discovery``, off the main thread), the models to
+  offer (every listed one can be chosen; none is picked by its name), which agent
+  runtime speaks to it (Codex over OpenAI's Responses API, or Claude Code over
+  Anthropic's Messages API), an optional name, and Add server. The new server is
+  tested at once and the sheet turns to it.
 * **Manage** (an endpoint): what it is, its last Test connection, Test connection,
   Change key (a server added with a key), and Remove, which asks once more.
 

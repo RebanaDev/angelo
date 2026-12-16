@@ -351,11 +351,12 @@ def check_report(endpoint_id):
 def start_discovery(token, address, key="", bound_route=None):
     """Find the models of the server at ``address`` off the main thread (``discovery(token)`` reads the outcome)."""
     from . import endpoint_discovery
-    root = personal_endpoints.root_url(address)
+    target = credential_binding.personal_discovery_route(address)   # As the form bound it: one /v1 strip.
+    remote = bool(target and target.get("remote"))
+    root = personal_endpoints.root_url(address, remote=remote) if target else None
     if root is None:
         _discovery[token] = ("failed", Text(endpoint_discovery.NOT_OWN_NETWORK))
         return
-    target = credential_binding.personal_discovery_route(address)   # As the form bound it: one /v1 strip.
     if key and key.strip():
         try:
             bound = target if bound_route is None else bound_route
@@ -371,7 +372,7 @@ def start_discovery(token, address, key="", bound_route=None):
     def run():
         endpoint_discovery.clear_thread_images()
         try:
-            outcome = endpoint_discovery.models(root, key)
+            outcome = endpoint_discovery.models(root, key, remote=remote)
             images = endpoint_discovery.take_thread_images() if outcome[0] == "done" else {}
         except Exception as error:  # noqa: BLE001 - shown as the search's own failure, never a crash.
             outcome = ("failed", Text(endpoint_discovery.FAILED, message=str(error)[:200].replace(key, "[REDACTED]")
